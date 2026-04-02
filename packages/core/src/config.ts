@@ -14,6 +14,7 @@ import {
   environmentIdentityById,
   environmentIdentityByName,
   normalizeEnvironmentDescriptorMap,
+  validateAllowedEnvironmentId,
 } from "./utils/environment.js";
 import { importWrapper } from "./utils/module.js";
 import { normalizeImportPath } from "./utils/path.js";
@@ -141,6 +142,7 @@ export const validateConfig = (config: Config) => {
     "defaultLabels",
     "variables",
     "environment",
+    "allowedEnvironments",
     "environments",
     "appendHistory",
     "qualityGate",
@@ -207,6 +209,8 @@ export const loadJsConfig = async (configPath: string): Promise<Config> => {
 
 const resolveConfigEnvironments = (config: Config) => {
   const errors: string[] = [];
+  const allowedEnvironments = config.allowedEnvironments;
+  const allowedEnvironmentIds = new Set(allowedEnvironments ?? []);
   const { normalized: environments, errors: environmentErrors } = normalizeEnvironmentDescriptorMap(
     config.environments ?? {},
     "config.environments",
@@ -227,6 +231,12 @@ const resolveConfigEnvironments = (config: Config) => {
         environmentIdentityById(environments, normalizedEnvironment)?.id ??
         environmentIdentityByName(environments, normalizedEnvironment)?.id ??
         normalizedEnvironment;
+
+      const allowedEnvironmentError = validateAllowedEnvironmentId(environment, allowedEnvironmentIds, "config");
+
+      if (allowedEnvironmentError) {
+        errors.push(allowedEnvironmentError);
+      }
     }
   }
 
@@ -237,6 +247,7 @@ const resolveConfigEnvironments = (config: Config) => {
   return {
     environments,
     environment,
+    allowedEnvironments,
   };
 };
 
@@ -247,7 +258,7 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
     throw new Error(`The provided Allure config contains unsupported fields: ${validationResult.fields.join(", ")}`);
   }
 
-  const { environments, environment } = resolveConfigEnvironments(config);
+  const { environments, environment, allowedEnvironments } = resolveConfigEnvironments(config);
 
   const name = override.name ?? config.name ?? "Allure Report";
   const open = override.open ?? config.open ?? false;
@@ -280,6 +291,7 @@ export const resolveConfig = async (config: Config, override: ConfigOverride = {
     knownIssuesPath,
     known,
     environment,
+    allowedEnvironments,
     variables,
     environments,
     appendHistory,
